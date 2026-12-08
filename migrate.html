@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>新しいURLへ移動</title>
+<style>body{font-family:system-ui,sans-serif;max-width:30em;margin:3em auto;padding:0 1em;line-height:1.7}
+button{display:block;width:100%;font-size:1rem;padding:.8em;margin:.6em 0}textarea{width:100%;height:6em}</style></head>
+<body><div id="box"></div><script>
+const APPS = {
+  'pdf-studio': k => k.startsWith('pdfstudio.'),
+  'yosan2': k => k.startsWith('bgt_'),
+  'tiny_game_like_wii_1': k => k === 'wingman_hs',
+  'tango_general': k => k.startsWith('fc_'),
+};
+const box = document.getElementById('box');
+const hash = location.hash.slice(1);
+history.replaceState(null, '', location.pathname);
+function add(tag, text, onclick) {
+  const el = document.createElement(tag); el.textContent = text; if (onclick) el.onclick = onclick;
+  box.appendChild(el); return el;
+}
+async function run() {
+  // 旧サイトから来たときだけ受け付ける
+  if (!hash || !document.referrer.startsWith('https://michaeltakuson.github.io/')) return add('p', 'このページは単独では使いません。');
+  const bytes = Uint8Array.from(atob(hash), c => c.charCodeAt(0));
+  const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  const { app, data } = JSON.parse(text);
+  if (!Object.hasOwn(APPS, app)) throw new Error('unknown app');
+  const incoming = Object.entries(data).filter(([k, v]) => APPS[app](k) && typeof v === 'string');
+  const go = () => location.replace('/' + app + '/');
+  const current = Object.keys(localStorage).filter(APPS[app]).map(k => [k, localStorage.getItem(k)]);
+  const write = () => {
+    try {
+      current.forEach(([k]) => localStorage.removeItem(k));
+      incoming.forEach(([k, v]) => localStorage.setItem(k, v));
+    } catch (e) {
+      incoming.forEach(([k]) => localStorage.removeItem(k));
+      current.forEach(([k, v]) => localStorage.setItem(k, v));
+      box.textContent = ''; return add('p', '保存できる容量が足りず、引き継げませんでした。元のデータはそのままです。');
+    }
+    go();
+  };
+  if (incoming.every(([k, v]) => localStorage.getItem(k) === v)) return go();
+  if (!current.length) return write();
+  add('h2', '新しい側にもデータがあります');
+  add('p', 'どちらを使いますか。');
+  add('button', '前のURLのデータに置き換える', write);
+  add('button', '今の新しいデータを残す', go);
+}
+run().catch(() => add('p', '引き継ぎに失敗しました。元のデータは前のURLに残っています。'));
+</script></body></html>
